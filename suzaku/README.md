@@ -50,7 +50,12 @@ The property "used stake ≤ collateral" no longer holds. An operator can obtain
 
 ## Fix
 
-PR #251 counts committed but not-yet-active increases. Per validator, the used stake is the maximum of the current-epoch and next-epoch caches, which closes the window inside an epoch.
+PR #251 reads the committed value: for each validator, `getOperatorUsedStakeCached` now calls `_effectiveNodeStakeOrPending`, which returns the next-epoch cache when it is set and the current-epoch cache otherwise. Committed but not yet active increases are counted against available stake, which closes the window inside an epoch.
+
+```diff
+-        registeredStake += getEffectiveNodeStake(getCurrentEpoch(), validationID);
++        registeredStake += _effectiveNodeStakeOrPending(currentEpoch, validationID);
+```
 
 ## Timeline
 
