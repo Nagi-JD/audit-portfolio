@@ -1,36 +1,66 @@
-# Suzaku — Intra-Epoch Validator Stake Inflation
+# Suzaku: operator stake inflation within one epoch
 
-**Severity:** 🔴 Critical
-**Type:** Accounting desynchronization / cross-epoch state
-**Status:** ✅ Confirmed & fixed (PR #251)
-**Public reference:** https://github.com/suzaku-network/suzaku-core/issues/250
+**Target:** [suzaku-core](https://github.com/suzaku-network/suzaku-core), the Avalanche L1 restaking middleware
+**Severity:** Critical (confirmed by the maintainers)
+**Status:** fixed in [PR #251](https://github.com/suzaku-network/suzaku-core/pull/251) (v1.1.0, merged 2026-06-15)
+**Public record:** [issue #250](https://github.com/suzaku-network/suzaku-core/issues/250)
 
----
+## TL;DR
 
-## Summary
+The weight-update path writes a validator's new stake into the next epoch's cache, but the check that limits an operator reads only the current epoch's cache. Within one epoch, an operator can keep raising validator weights past the collateral it actually holds.
 
-An accounting discrepancy exists between **where completed stake increases are written** and **where used stake is read**. `completeValidatorWeightUpdate` writes the new stake into the **next** epoch's cache while releasing the operator's locks, but `getOperatorUsedStakeCached` reads only from the **current** epoch's cache.
+## Context
 
-Because the "used stake" an operator sees does not reflect the increase already committed for the next epoch, an operator can update multiple validators sequentially **within a single epoch** and inflate validator weight on the P-chain **beyond their actual collateral** — trending toward unbounded stake.
+The middleware tracks each operator's collateral and how much of it is already backing validators. `_getOperatorAvailableStake` is the only thing stopping an operator from giving its validators more weight on the P-chain than its collateral covers:
 
-## Impact
+```
+available = totalStake - lockedStake - usedStake
+```
 
-- A single operator can push validator weight on the P-chain far above the collateral they actually locked.
-- This breaks the core protocol invariant *used stake ≤ collateral*, corrupting the security accounting the network relies on for weight distribution.
+
+## Discovery
+
+[TO FILL: how you found it, in your own words. What drew you to this path, what you checked first, which leads went nowhere.]
 
 ## Root cause
 
-| Function | Writes to | Reads from |
+| Function | Writes | Reads |
 |---|---|---|
-| `completeValidatorWeightUpdate` | **next** epoch cache | — |
-| `getOperatorUsedStakeCached` | — | **current** epoch cache |
+| `completeValidatorWeightUpdate` | `nodeStakeCache[currentEpoch + 1][vid]`, and releases `operatorLockedStake` | — |
+| `getOperatorUsedStakeCached` | — | `nodeStakeCache[currentEpoch][vid]` only |
+| `_updateGlobalNodeStakeOncePerEpoch` | moves the next-epoch caches forward at an epoch change only | — |
 
-The write and the read target different epoch caches, so committed increases are invisible to the "available stake" check during the same epoch → phantom available stake.
+Once an update completes mid-epoch, the lock is released, but the current-epoch cache still shows the old, lower stake. `usedStake` is therefore too low, and the operator appears to have stake it has already committed.
 
-## Recommended fix
+[TO FILL: commit hash and file:line on the vulnerable version, e.g. `src/.../Middleware.sol:680` and `:1227`.]
 
-Make `getOperatorUsedStakeCached` read the **maximum** of the current- and next-epoch stake caches per validator, so committed-but-not-yet-active increases are counted against available stake and the intra-epoch inflation window is closed. Addressed in **PR #251**.
+## Exploit
 
-## Notes
+Take an operator with `totalStake = 300` and two validators at 50 each. Within one epoch:
 
-Originally reported via the project's disclosure channel and reproduced against the accounting paths; the maintainers confirmed and patched it.
+1. Raise validator A to 250. The check allows it (available = 300 - 0 - 100 = 200 ≥ 200), and it completes.
+2. The current-epoch cache still shows A at 50. Raise validator B to 250. The check sees the same 200 available and allows it.
+3. On the P-chain, A + B = 500 of weight backed by 300 of collateral. Repeating the cycle pushes the total higher still.
+
+[TO FILL: the PoC command and its real output, e.g. `forge test --match-test test_intraEpochInflation -vv`, the lines showing the weight after each step.]
+
+## Severity and impact
+
+The property "used stake ≤ collateral" no longer holds. An operator can obtain validator weight that no collateral backs, so slashing no longer covers that weight. This undermines the security guarantee that restaking sells.
+
+## Fix
+
+PR #251 counts committed but not-yet-active increases. Per validator, the used stake is the maximum of the current-epoch and next-epoch caches, which closes the window inside an epoch.
+
+## Timeline
+
+| Date | Event |
+|---|---|
+| [TO FILL] | Bug found, local reproduction |
+| [TO FILL] | Reported on the Suzaku Discord |
+| 2026-04-30 | Maintainers confirm it and open issue #250 |
+| 2026-06-15 | Fix merged in PR #251 (v1.1.0) |
+
+## Lessons
+
+Whenever a value is written in a future slot (next epoch, next block, a queue) and read in the present slot, look for the same gap between them. It shows up in epoch caches, but also in queued withdrawals and stake changes that take effect at the next epoch.

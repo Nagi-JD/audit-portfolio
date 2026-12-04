@@ -1,38 +1,34 @@
-# Audit Portfolio — Saturn
+# Audit portfolio: Saturn
 
-Security research by **Saturn** (`Nagi-JD` on GitHub · `@Nagi97K` on [Cantina](https://cantina.xyz/u/Nagi97K)).
-Smart contracts — EVM (Foundry) & Solana (Anchor / Rust) — **and Web2 application / API security**. Every finding here is backed by a write-up and, where the program allows, a passing proof-of-concept.
+Write-ups of my findings: smart contracts (EVM, Solana) and the off-chain code around them. Each entry links to something you can check yourself: the fix commit, the public issue, the team's report. Private engagements are only listed with the client's agreement.
 
-> Private, NDA and confidential engagements are not published here — available on request.
+GitHub [`Nagi-JD`](https://github.com/Nagi-JD) · Cantina [`@Nagi97K`](https://cantina.xyz/u/Nagi97K) · HackenProof [`saturndotbash`](https://hackenproof.com/hackers/saturndotbash)
 
----
+## Case studies
 
-## Findings
+| Protocol | Finding | Severity | Outcome |
+|---|---|---|---|
+| [Superfluid](./superfluid) | GDAv1 liquidates a distribution flow that was never created, which drains the reward account and mints unbacked Super Tokens | Critical | fixed, 400,000 SUP bounty |
+| [Suzaku](./suzaku) | Operator inflates validator weight past its collateral within one epoch | Critical | fixed in [PR #251](https://github.com/suzaku-network/suzaku-core/pull/251) |
 
-| # | Protocol | Severity | Class | Status | Write-up |
-|---|----------|----------|-------|--------|----------|
-| 1 | [Suzaku](./suzaku) | 🔴 Critical | Intra-epoch validator stake inflation | ✅ Confirmed & fixed (PR #251) | [read](./suzaku) |
-| 2 | [Hyperbridge](./hyperbridge) | 🟠 High | Handler storage poisoning by unprivileged EOA | Reported · PoC ✓ | [read](./hyperbridge) |
-| 3 | [ThunderPick](./thunderpick) | 🟠 High | Application-layer security flaw | ✅ Confirmed · $1,500 awarded | [read](./thunderpick) |
-| 4 | [AladdinDAO — f(x) v2](./aladdindao-fx-v2) | 🟠 High (+ 2 M, 4 L) | Maker surplus-collateral capture | Reported | [read](./aladdindao-fx-v2) |
-| 5 | [Tower Exchange](./tower-exchange) | 🔴 4 Critical (+ 10 H, 18 M, 12 L) | Black-box audit: web, API, RPC, AI services, contract integration | Fixes reported by the team · retest pending | [read](./tower-exchange) |
-| 6 | OnRe *(Solana)* | — | Program owner-check weakness | 🔒 Private | details on request |
+## Other disclosed findings
 
----
+| Protocol | Finding | Severity | Outcome | Write-up |
+|---|---|---|---|---|
+| Hyperbridge | Handler storage poisoned by an unprivileged account | High | fixed | [read](./hyperbridge) |
+| ThunderPick | Application-layer flaw (web) | High | fixed, bounty paid | [read](./thunderpick) |
 
-## Approach
+## Private audits
 
-1. **Model the intended invariants** — what must always hold about value, ownership and accounting.
-2. **Attack the assumptions** — cross-epoch state, stale orders, owner/authority checks, cross-VM encoding, rounding.
-3. **Prove it** — a failing test that a fix must turn green. No proof, no claim.
+| Client | Scope | Document |
+|---|---|---|
+| Tower Exchange | Black box: web, API, RPC, AI transaction services, contract integration (August 2026) | [report and team remediation](./tower-exchange) |
+| AladdinDAO f(x) v2 | Contracts (April 2026) | [report](./aladdindao-fx-v2) |
 
-## Stack
+## Method, in one sentence
 
-`Foundry` · `Solidity` / `Yul` · `Rust` · `Anchor` · `SPL` / `Token-2022` · fork testing · invariant / property tests
+I write down what must stay true in the protocol, I look for the call that breaks it, and I prove it with a test that fails on the vulnerable commit and passes on the fix.
 
 ## Contact
 
-- Cantina: **[Saturn (@Nagi97K)](https://cantina.xyz/u/Nagi97K)**
-- HackenProof: **[saturndotbash](https://hackenproof.com/hackers/saturndotbash)** — KYC-verified · 6 programs (Bitkub #15, SuperEarn #39, Solv #49, Dexalot #63)
-- Discord: `saturncitizen`
-- Email: `saturnbashct@proton.me`
+Discord `saturncitizen` · `saturnbashct@proton.me`
